@@ -1,0 +1,209 @@
+modules:
+  rovo:mcp:
+    - key: preflight-mcp
+      name: Preflight
+      tools:
+        - get-context-pack
+        - check-ready-to-ship
+        - find-decisions
+        - get-blockers
+        - draft-pr-description
+        - list-not-ready
+
+  action:
+    - key: get-context-pack
+      name: Get context pack
+      function: getContextPack
+      actionVerb: GET
+      description: |
+        Returns AC, linked specs, decisions, blockers, PRs, and a readiness
+        verdict for a Jira ticket. Use before implementing or reviewing.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: "Jira issue key, e.g. PAY-101"
+        detail:
+          title: Detail level
+          type: string
+          required: false
+          description: "'full' (default) or 'brief'"
+
+    - key: check-ready-to-ship
+      name: Check ready to ship
+      function: checkReadyToShip
+      actionVerb: GET
+      description: |
+        Checks a ticket before a PR or marking done. Returns READY, CAUTION,
+        or NOT_READY with a score and an AC checklist.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: "Jira issue key, e.g. PAY-101"
+
+    - key: find-decisions
+      name: Find decisions
+      function: findDecisions
+      actionVerb: GET
+      description: |
+        Search Jira comments and Confluence for decisions about a topic.
+        Returns decisions sorted by date descending with permalinks.
+      inputs:
+        query:
+          title: Query
+          type: string
+          required: true
+          description: "Topic to search for, 2-100 characters"
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: "Optional Jira project key to narrow the search"
+        limit:
+          title: Limit
+          type: number
+          required: false
+          description: "Max results (1-10, default 5)"
+
+    - key: get-blockers
+      name: Get blockers
+      function: getBlockers
+      actionVerb: GET
+      description: |
+        Returns the blocker dependency chain for a ticket, up to 3 levels
+        deep. Use to find what must be resolved before work can proceed.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: "Jira issue key, e.g. PAY-101"
+        maxDepth:
+          title: Max depth
+          type: number
+          required: false
+          description: "Levels deep to follow blocker links (1-3, default 2)"
+
+    - key: draft-pr-description
+      name: Draft PR description
+      function: draftPrDescription
+      actionVerb: GET
+      description: |
+        Builds a structured PR description from the ticket: summary, AC
+        checklist, linked specs and risk flags. No LLM calls.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: "Jira issue key, e.g. PAY-101"
+
+    - key: list-not-ready
+      name: List not ready
+      function: listNotReady
+      actionVerb: GET
+      description: |
+        Lists open tickets in a project or sprint that are not ready to
+        start, ranked worst first. Use for sprint triage.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: true
+          description: "Jira project key, e.g. PAY"
+        limit:
+          title: Limit
+          type: number
+          required: false
+          description: "Max tickets to return (1-15, default 10)"
+        sprint:
+          title: Sprint
+          type: string
+          required: false
+          description: "Optional sprint name or ID to filter by"
+
+  rovo:agent:
+    - key: preflight-agent
+      name: Preflight Agent
+      description: |
+        Ship-readiness assistant. Ask about any Jira ticket to get a
+        readiness verdict, decisions, and blockers before starting work.
+      prompt: resource:agent-resource;prompts/agent.txt
+      conversationStarters:
+        - "Is PAY-101 ready to build?"
+        - "What was decided about refunds?"
+        - "What is blocking PAY-101?"
+        - "Which tickets in PAY are not ready?"
+      actions:
+        - get-context-pack
+        - check-ready-to-ship
+        - find-decisions
+        - get-blockers
+        - draft-pr-description
+        - list-not-ready
+
+  jira:issueContext:
+    - key: preflight-panel
+      title: Preflight
+      label: Preflight
+      resource: panel
+      render: native
+      resolver:
+        function: panelResolver
+
+  jira:adminPage:
+    - key: preflight-settings
+      title: Preflight Settings
+      resource: settings
+      render: native
+      resolver:
+        function: settingsResolver
+
+  function:
+    - key: getContextPack
+      handler: actions/getContextPack.handler
+    - key: checkReadyToShip
+      handler: actions/checkReadyToShip.handler
+    - key: findDecisions
+      handler: actions/findDecisions.handler
+    - key: getBlockers
+      handler: actions/getBlockers.handler
+    - key: draftPrDescription
+      handler: actions/draftPrDescription.handler
+    - key: listNotReady
+      handler: actions/listNotReady.handler
+    - key: panelResolver
+      handler: resolvers/panelResolver.handler
+    - key: settingsResolver
+      handler: resolvers/settingsResolver.handler
+
+resources:
+  - key: panel
+    path: src/frontend/panel/index.jsx
+  - key: settings
+    path: src/frontend/settings/index.jsx
+  - key: agent-resource
+    path: resource/agent
+
+permissions:
+  scopes:
+    - "read:jira-work"
+    - "read:jira-user"
+    - "read:page:confluence"
+    - "search:confluence"
+    - "storage:app"
+
+app:
+  id: ari:cloud:ecosystem::app/957b50cb-1708-4b96-b091-4d0657e3655f
+  runtime:
+    name: nodejs24.x
+  rovo:
+    tag: preflt
+    description: Ship-readiness context for AI agents and teams via Jira and Confluence.
+    keywords:
+      - ship-readiness
+      - jira
+      - confluence

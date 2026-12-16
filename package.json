@@ -1,0 +1,32 @@
+{
+  "name": "preflight",
+  "version": "1.0.0",
+  "description": "Ship-readiness context for AI agents and teams",
+  "main": "src/index.js",
+  "type": "module",
+  "scripts": {
+    "test": "node --experimental-vm-modules node_modules/vitest/vitest.mjs run",
+    "test:watch": "node --experimental-vm-modules node_modules/vitest/vitest.mjs",
+    "test:coverage": "node --experimental-vm-modules node_modules/vitest/vitest.mjs run --coverage",
+    "lint": "eslint src --ext .js",
+    "build": "echo 'No build step needed for Forge'"
+  },
+  "dependencies": {
+    "@forge/api": "^4.0.0",
+    "@forge/bridge": "^4.0.0",
+    "@forge/kvs": "^1.6.5",
+    "@forge/react": "^10.0.0",
+    "@forge/resolver": "^1.5.0",
+    "@forge/util": "^4.1.0",
+    "react": "18.3.1"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "^2.0.0",
+    "eslint": "^8.0.0",
+    "vitest": "^2.0.0"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
+

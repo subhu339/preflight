@@ -1,0 +1,91 @@
+# Preflight — Devpost Submission Text
+
+## Project name
+Preflight
+
+## Tagline
+Ship-readiness context for AI agents and teams — 6 MCP tools, 11 rules, real Jira + Confluence data.
+
+## Category
+Apps for Software Teams
+
+## Bonus prizes submitting for
+- Best app with Atlassian MCP
+- Best Agents – Rovo/Assignable agents
+- Best apps with Teamwork Graph integration
+
+---
+
+## Description
+
+### The problem
+
+AI coding assistants can write code fast. But before they write the first line, they need to know: what are the acceptance criteria? Is the spec current? Are there blockers? Right now, that context is scattered — in Jira comments, Confluence pages, PR links, and decision threads. Agents guess, miss things, and ship work that doesn't match the requirements.
+
+Teams have the same problem. Sprint planning spends 30 minutes asking "is this ticket ready?" Developers start work, then discover the spec is 6 weeks old or the AC is two bullet points that say "fast" and "user-friendly".
+
+### What Preflight does
+
+Preflight is a Forge app that assembles the full context a ticket needs and delivers a verdict before work starts.
+
+It exposes 6 tools over MCP:
+
+**get-context-pack** — The core tool. For any Jira issue key, it returns: acceptance criteria (extracted from the description), vague AC items flagged by name, all linked Confluence specs with staleness status, decisions extracted from comments and Confluence pages, open blockers, linked pull requests, unanswered questions, and a readiness score from 0–100 with the top 3 reasons.
+
+**check-ready-to-ship** — Called before opening a PR. Returns the verdict (READY / CAUTION / NOT_READY), score, and an AC checklist ready to paste into the PR.
+
+**find-decisions** — Searches Jira comments and Confluence for decisions about a topic. Returns decisions sorted by date with links.
+
+**get-blockers** — Traverses the blocker dependency chain up to 3 levels deep.
+
+**draft-pr-description** — Builds a structured PR description from the ticket: summary, AC checklist, spec links, risk flags. Deterministic — no LLM calls.
+
+**list-not-ready** — Lists open tickets in a project ranked by readiness score, worst first. Used for sprint triage.
+
+### How it uses Atlassian platform features
+
+**Forge** hosts the entire app: functions, MCP server, Rovo agent, UI Kit panel, and admin settings page. No external infrastructure.
+
+**rovo:mcp** exposes all 6 tools over the standard MCP protocol. Any MCP-compatible AI tool (Claude Code, Cursor, any client) can call them with no additional setup beyond enabling the server in Atlassian Administration.
+
+**rovo:agent** wraps the tools as a Rovo assistant with a conversational system prompt. Teams can ask questions in natural language inside Jira.
+
+**Teamwork Graph** — Preflight consumes the graph by reading issue links (blockers), remote links (spec connections), and comment threads (decisions), then synthesises them into a readiness verdict. This is the graph in action: goals connected to work (spec linked to issue), decisions made (comments), people assigned, blockers preventing progress.
+
+**Jira REST v3** for issue data, comments, changelog, and remote links.
+
+**Confluence v2 API** for page fetch; v1 CQL for search. Two separate response normalisers, both mapping to one internal spec shape.
+
+**Forge Storage** for site-level settings (staleness threshold, rule toggles, custom vague words).
+
+### Technical implementation
+
+The readiness engine is 11 pure-function rules that each take a ContextPack and return a flag or null. Rules fire independently with no shared state. Penalties sum to a 0–100 score. The band logic: READY ≥ 80 AND no high-severity flag; NOT_READY < 50; CAUTION otherwise.
+
+ADF (Atlassian Document Format) is converted to plain text before any text analysis. The converter handles 20+ node types including tables, task lists, and expandable panels.
+
+The R08 (decision drift) rule extracts numeric tokens from decision comments and spec excerpts and fires when a decision contains a number not present in the spec. The heuristic is documented with its known false-positive case (numbers that appear in both but in different contexts).
+
+All core functions are covered by 108 unit tests with no network calls or Forge dependencies.
+
+### Installation
+
+```bash
+forge login
+forge register
+forge deploy -e development
+forge install -e development
+```
+
+A seed script (`node scripts/seed.js`) creates 4 demo tickets (one READY, one CAUTION, one NOT_READY, one blocker) with linked Confluence specs and decision comments.
+
+---
+
+## Demo video
+[link to YouTube — added before submission]
+
+## Installation link
+[link from `forge install --sharing` — added before submission]
+
+## Repository
+[GitHub link — added before submission]
