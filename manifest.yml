@@ -145,23 +145,6 @@ modules:
         - draft-pr-description
         - list-not-ready
 
-  jira:issueContext:
-    - key: preflight-panel
-      title: Preflight
-      label: Preflight
-      resource: panel
-      render: native
-      resolver:
-        function: panelResolver
-
-  jira:adminPage:
-    - key: preflight-settings
-      title: Preflight Settings
-      resource: settings
-      render: native
-      resolver:
-        function: settingsResolver
-
   function:
     - key: getContextPack
       handler: actions/getContextPack.handler
@@ -175,16 +158,8 @@ modules:
       handler: actions/draftPrDescription.handler
     - key: listNotReady
       handler: actions/listNotReady.handler
-    - key: panelResolver
-      handler: resolvers/panelResolver.handler
-    - key: settingsResolver
-      handler: resolvers/settingsResolver.handler
 
 resources:
-  - key: panel
-    path: src/frontend/panel/index.jsx
-  - key: settings
-    path: src/frontend/settings/index.jsx
   - key: agent-resource
     path: resource/agent
 

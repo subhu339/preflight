@@ -44,7 +44,7 @@ It exposes 6 tools over MCP:
 
 ### How it uses Atlassian platform features
 
-**Forge** hosts the entire app: functions, MCP server, Rovo agent, UI Kit panel, and admin settings page. No external infrastructure.
+**Forge** hosts the entire app: functions, MCP server, and Rovo agent. No external infrastructure.
 
 **rovo:mcp** exposes all 6 tools over the standard MCP protocol. Any MCP-compatible AI tool (Claude Code, Cursor, any client) can call them with no additional setup beyond enabling the server in Atlassian Administration.
 
@@ -56,17 +56,17 @@ It exposes 6 tools over MCP:
 
 **Confluence v2 API** for page fetch; v1 CQL for search. Two separate response normalisers, both mapping to one internal spec shape.
 
-**Forge Storage** for site-level settings (staleness threshold, rule toggles, custom vague words).
+**Built-in settings defaults** — the staleness threshold and rule toggles ship as code defaults; actions fall back to them when no stored overrides exist.
 
 ### Technical implementation
 
 The readiness engine is 11 pure-function rules that each take a ContextPack and return a flag or null. Rules fire independently with no shared state. Penalties sum to a 0–100 score. The band logic: READY ≥ 80 AND no high-severity flag; NOT_READY < 50; CAUTION otherwise.
 
-ADF (Atlassian Document Format) is converted to plain text before any text analysis. The converter handles 20+ node types including tables, task lists, and expandable panels.
+ADF (Atlassian Document Format) is converted to plain text before any text analysis. The converter handles 20+ node types including tables, task lists, and expandable sections.
 
 The R08 (decision drift) rule extracts numeric tokens from decision comments and spec excerpts and fires when a decision contains a number not present in the spec. The heuristic is documented with its known false-positive case (numbers that appear in both but in different contexts).
 
-All core functions are covered by 108 unit tests with no network calls or Forge dependencies.
+All core functions are covered by 170 unit tests with no network calls or Forge dependencies.
 
 ### Installation
 

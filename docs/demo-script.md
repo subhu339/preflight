@@ -8,7 +8,7 @@ This script guides the demo video for Codegeist 2026. Film it in one continuous 
 
 1. Run `node scripts/seed.js` to create PFD-1, PFD-2, PFD-3, PFD-4 on your dev site.
 2. Install Preflight on the site (`forge install -e development`).
-3. Enable the MCP server in Atlassian Administration → Rovo → MCP Servers.
+3. Enable the app's tools in Atlassian Administration → Apps → Sites → (your site) → Connected apps → Preflight → Tools.
 4. Have Claude Code (or Cursor) open with the MCP config pointing at `https://mcp.atlassian.com/forge/<appId>`.
 5. Have the Jira dev site open in a browser.
 
@@ -22,20 +22,24 @@ This script guides the demo video for Codegeist 2026. Film it in one continuous 
 
 ---
 
-## Scene 2: The Jira panel (0:30 – 1:30)
+## Scene 2: The Rovo agent in Jira (0:30 – 1:30)
 
-**Action**: Open PFD-3 in Jira. The Preflight panel appears in the sidebar.
+**Action**: Open Jira. Use Ask Rovo with the Preflight agent and ask:
+
+```
+Is PFD-3 ready to build?
+```
 
 **On screen**:
-- Panel shows: **✗ NOT READY — 25/100**
+- Agent reply: **✗ NOT READY — 25/100**
 - Reasons: "No acceptance criteria", "No linked spec", "1 open blocker"
 
-**Narration**: "Every ticket gets a readiness score in the sidebar. PFD-3 scores 25 — not ready to start."
+**Narration**: "Inside Jira, the Preflight Rovo agent gives every ticket a readiness score. PFD-3 scores 25 — not ready to start."
 
-**Action**: Switch to PFD-1.
+**Action**: Ask the agent about PFD-1.
 
 **On screen**:
-- Panel shows: **✓ READY — 100/100**
+- Agent reply: **✓ READY — 100/100**
 
 **Narration**: "PFD-1 has everything: clear AC, a linked spec, an assignee. Score: 100."
 
@@ -103,11 +107,11 @@ Which tickets in PFD are not ready?
 
 ## Scene 6: Close (4:30 – 5:00)
 
-**On screen**: Split view — Jira panel showing READY, Claude Code with the context pack result.
+**On screen**: Split view — Rovo agent READY verdict for PFD-1, Claude Code with the context pack result.
 
 **Narration**: "Preflight gives AI agents and teams the context they need to ship with confidence. 6 MCP tools, 11 readiness rules, real data from Jira and Confluence. No hallucination. No guessing. Just context."
 
-**Show**: The Preflight panel on PFD-1, score 100, verdict READY.
+**Show**: The Rovo agent's READY verdict for PFD-1 next to Claude Code with the context pack result.
 
 ---
 
@@ -136,8 +140,6 @@ Replace `<YOUR_APP_ID>` with the value from `forge variables list`.
 
 ## Troubleshooting
 
-**Panel shows "Error: NO_ISSUE_KEY"** — check that the app is installed for Jira (`forge install`).
-
-**MCP tools not visible in Claude Code** — go to Atlassian Administration → Rovo → MCP Servers and confirm Preflight is enabled.
+**MCP tools not visible in Claude Code** — go to Atlassian Administration → Apps → Sites → (your site) → Connected apps → Preflight and confirm its tools are enabled.
 
 **Seed script fails with 404 on `/rest/api/3/issue`** — confirm `JIRA_BASE_URL` has no trailing slash, and that your API token is a classic token (not OAuth).

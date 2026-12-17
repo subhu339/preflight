@@ -70,10 +70,11 @@ It returns:
 ## Architecture
 
 ```
-Jira issue panel (UI Kit)
-       │
-       ▼
-panelResolver.js  ──▶  buildPack()  ──▶  11 rules  ──▶  score
+MCP clients (Claude Code, Cursor, Inspector) ─▶ rovo:mcp tools (6 actions)
+Rovo agent (rovo:agent)                    ─▶ same actions
+                                                     │
+                                                     ▼
+                  action handlers ──▶  buildPack()  ──▶  11 rules  ──▶  score
                              │
               ┌──────────────┤──────────────┐
               ▼              ▼              ▼
@@ -87,8 +88,9 @@ panelResolver.js  ──▶  buildPack()  ──▶  11 rules  ──▶  score
 MCP server (rovo:mcp)  ──▶  action handlers  ──▶  buildPack()
 Rovo agent (rovo:agent)──▶  same actions
 
-Storage: @forge/api storage (site-scoped KV)
-Settings: Jira admin page (staleDays, rule toggles, custom vague words)
+Storage: @forge/kvs (site-scoped KV)
+Settings: built-in defaults (staleDays, rule toggles, vague words);
+kvs overrides are honoured when present, defaults used otherwise
 ```
 
 ---
@@ -97,7 +99,7 @@ Settings: Jira admin page (staleDays, rule toggles, custom vague words)
 
 ```bash
 npm test
-# 108 tests, 7 test files
+# 170 tests, 9 test files
 ```
 
 Tests cover all 11 rules, ADF→text conversion, AC extraction, staleness, decisions, scoring, and defaults. No network calls — pure functions only.
@@ -168,15 +170,11 @@ preflight/
 │   │   ├── jira.js           # Jira REST v3 adapter
 │   │   └── confluence.js     # Confluence v2 (pages) + v1 (CQL) adapter
 │   ├── actions/              # 6 MCP action handlers
-│   ├── resolvers/            # Panel + settings UI resolvers
-│   └── frontend/             # React (Forge UI Kit) components
-│       ├── panel/            # Issue sidebar panel
-│       └── settings/         # Admin settings page
 ├── resource/
 │   └── agent/prompts/        # Rovo agent system prompt
 ├── scripts/
 │   └── seed.js               # Demo data seeder
-├── tests/                    # 7 test files, 108 tests
+├── tests/                    # 9 test files, 170 tests
 └── docs/
     └── demo-script.md        # Video demo walkthrough
 ```

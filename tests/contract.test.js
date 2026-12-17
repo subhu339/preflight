@@ -4,7 +4,7 @@
  * "Same ticket gives the same score everywhere" means buildPack is a pure
  * function: same inputs always produce the same outputs. These tests run it
  * multiple times on the same input and assert the outputs are identical, then
- * confirm the output shapes match what the tool handlers and the panel expect.
+ * confirm the output shapes match what the tool handlers expect.
  */
 import { describe, it, expect } from 'vitest';
 import { buildPack, annotateSpecStaleness } from '../src/core/buildPack.js';
@@ -218,12 +218,12 @@ describe('draftPrDescription output shape', () => {
   });
 });
 
-describe('panelResolver output shape', () => {
-  it('pack fields needed by panelResolver are present', () => {
+describe('brief pack output shape', () => {
+  it('pack fields needed by brief responses are present', () => {
     const pack = buildPack({
       issue: makeIssue(), remoteLinks: [], prs: [], specs: [makeSpec()], settings, detail: 'brief',
     });
-    // panelResolver reads: verdict.band, verdict.score, verdict.reasons, verdict.flags,
+    // Brief responses read: verdict.band, verdict.score, verdict.reasons, verdict.flags,
     // acceptanceCriteria.found, acceptanceCriteria.items, acceptanceCriteria.vagueItems,
     // specs, blockers, pullRequests, decisions, unansweredQuestions
     expect(typeof pack.acceptanceCriteria.found).toBe('boolean');
