@@ -19,23 +19,46 @@ import { r11 } from './r11.js';
 export const ALL_RULES = [r11, r01, r02, r03, r04, r05, r06, r07, r08, r09, r10];
 
 /**
- * Run all enabled rules against a context pack.
+ * Run enabled rules and collect both fired flags and rule failures.
  *
- * @param {object} pack     – ContextPack
- * @param {object} settings – merged settings (from mergeSettings)
- * @returns {object[]}       – array of fired flags (non-null results)
+ * A broken rule must not crash the whole engine, but it must not disappear
+ * either: callers get the flags plus a deterministic list of errors.
+ *
+ * @param {object} pack
+ * @param {object} settings
+ * @param {Array<function>} rules
+ * @returns {{ flags: object[], errors: { rule: string, message: string }[] }}
  */
-export function runRules(pack, settings) {
+export function runRulesWithRules(pack, settings, rules = ALL_RULES) {
   const flags = [];
-  for (const rule of ALL_RULES) {
-    const ruleId = rule.name.toUpperCase(); // e.g. 'R01'
-    if (settings.rules[ruleId] === false) continue;
+  const errors = [];
+  const ruleSettings = settings?.rules || {};
+
+  for (const rule of rules) {
+    const ruleId = (rule.name || 'UNKNOWN').toUpperCase();
+    if (ruleSettings[ruleId] === false) continue;
     try {
       const flag = rule(pack, settings);
       if (flag) flags.push(flag);
-    } catch (_err) {
-      // A broken rule must not crash the whole engine
+    } catch (err) {
+      errors.push({ rule: ruleId, message: err?.message || String(err) });
     }
   }
-  return flags;
+
+  return { flags, errors };
+}
+
+export function runRulesWithDiagnostics(pack, settings) {
+  return runRulesWithRules(pack, settings, ALL_RULES);
+}
+
+/**
+ * Run all enabled rules against a context pack.
+ *
+ * @param {object} pack
+ * @param {object} settings
+ * @returns {object[]}
+ */
+export function runRules(pack, settings) {
+  return runRulesWithRules(pack, settings).flags;
 }

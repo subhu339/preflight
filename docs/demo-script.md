@@ -7,7 +7,8 @@ This script guides the demo video for Codegeist 2026. Film it in one continuous 
 ## Setup before recording
 
 1. Run `node scripts/seed.js` to create PFD-1, PFD-2, PFD-3, PFD-4 on your dev site.
-2. Install Preflight on the site (`forge install -e development`).
+2. Deploy/upgrade the app (`forge deploy -e development --approve MAJOR_VERSION_RULE`; then `forge install -e development --upgrade` for an existing install).
+3. Enable the app's tools in Atlassian Administration → Apps → Sites → (your site) → Connected apps → Preflight → Tools. If `get-related-context` returns `TWG_UNAVAILABLE`, an org admin must grant the 8 read-only Teamwork Graph scopes in the same Permissions screen.
 3. Enable the app's tools in Atlassian Administration → Apps → Sites → (your site) → Connected apps → Preflight → Tools.
 4. Have Claude Code (or Cursor) open with the MCP config pointing at `https://mcp.atlassian.com/forge/<appId>`.
 5. Have the Jira dev site open in a browser.
@@ -77,7 +78,37 @@ Linked spec: [Demo] Notification Service Spec (DRAFT) [link]
 
 ---
 
-## Scene 4: Draft PR description (2:45 – 3:15)
+## Scene 4: Related work and people via Teamwork Graph (2:45 – 3:25)
+
+**Action**: In Claude Code type:
+
+```
+What related work and people are connected to PFD-1, including its spec?
+```
+
+**On screen**: Claude calls `get-related-context` with `issueKey=PFD-1`.
+
+**Result shown by Claude**:
+```
+Related work:
+• PFD-2 — Implement notification batching — open
+• PFD-3 — Fix export timeout — open
+
+Recent comments:
+• Alice (2026-12-16): "We decided to use card tokens, not PANs."
+
+Spec people:
+• Carol — contributor, creator, owner
+  [Demo] Payment Checkout Spec v2 (page 10)
+```
+
+**Narration**: "Teamwork Graph Preview gives us the graph context: sibling work, the people who discussed it, and the spec's contributors. No manual cross-referencing."
+
+**Fallback line**: If the scopes or Preview data are not granted, the tool returns `TWG_UNAVAILABLE` with the Jira/Confluence basics, and the agent says "Preview context unavailable, here is the basic context." The other seven tools still work.
+
+---
+
+## Scene 5: Draft PR description (3:25 – 3:50)
 
 **Action**: Type in Claude Code:
 
@@ -91,7 +122,7 @@ Draft a PR description for PFD-1
 
 ---
 
-## Scene 5: Sprint triage — list-not-ready (3:15 – 4:00)
+## Scene 6: Sprint triage — list-not-ready (3:50 – 4:20)
 
 **Action**: Type in Claude Code:
 
@@ -105,13 +136,11 @@ Which tickets in PFD are not ready?
 
 ---
 
-## Scene 6: Close (4:30 – 5:00)
+## Scene 7: Close (4:20 – 5:00)
 
-**On screen**: Split view — Rovo agent READY verdict for PFD-1, Claude Code with the context pack result.
+**On screen**: Split view — Rovo agent READY verdict for PFD-1, Claude Code with the context pack result, and the related-context result.
 
-**Narration**: "Preflight gives AI agents and teams the context they need to ship with confidence. 6 MCP tools, 11 readiness rules, real data from Jira and Confluence. No hallucination. No guessing. Just context."
-
-**Show**: The Rovo agent's READY verdict for PFD-1 next to Claude Code with the context pack result.
+**Narration**: "Preflight gives AI agents and teams the context they need to ship with confidence. 8 MCP tools, 11 readiness rules, Teamwork Graph Preview, and real data from Jira and Confluence. No hallucination. No guessing. Just context."
 
 ---
 
@@ -143,3 +172,5 @@ Replace `<YOUR_APP_ID>` with the value from `forge variables list`.
 **MCP tools not visible in Claude Code** — go to Atlassian Administration → Apps → Sites → (your site) → Connected apps → Preflight and confirm its tools are enabled.
 
 **Seed script fails with 404 on `/rest/api/3/issue`** — confirm `JIRA_BASE_URL` has no trailing slash, and that your API token is a classic token (not OAuth).
+
+**`get-related-context` returns `TWG_UNAVAILABLE`** — grant the 8 read-only `read:graph:*` scopes to the app via Atlassian Administration → Apps → Sites → Connected apps → Preflight → Permissions, reinstall/upgrade, and retry. External MCP clients without a user session may still see this fallback; use Rovo or a user-scoped client.

@@ -43,7 +43,7 @@ export async function handler(payload) {
       key: issue.key,
       summary: issue.summary,
       status: issue.status,
-      url: `https://your-site.atlassian.net/browse/${issue.key}`,
+      url: issue.url || '',
     }));
 
     const decisions = mergeDecisions([], pageDecisions).slice(0, safeLimit);

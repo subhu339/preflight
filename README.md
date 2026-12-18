@@ -1,4 +1,4 @@
-# Preflight ✈️
+# Preflight ✅
 
 **Ship-readiness context for AI agents and teams.**
 
@@ -28,13 +28,12 @@ It returns:
 
 | Prize | Mechanism |
 |-------|-----------|
-| **Best app with Atlassian MCP** | `rovo:mcp` module exposes 6 tools over MCP |
-| **Best Agents – Rovo/Assignable agents** | `rovo:agent` module wraps all tools with a conversational layer |
-| **Best apps with Teamwork Graph integration** | Consumes issue graph, spec links, and decision comments as organisational context |
+| **Best app with Atlassian MCP** | `rovo:mcp` module exposes 8 tools over MCP |
+| **Best Agents — Rovo/Assignable agents** | `rovo:agent` module wraps all tools with a conversational layer |
 
 ---
 
-## 6 MCP tools
+## 8 MCP tools
 
 | Tool | What it returns |
 |------|----------------|
@@ -44,6 +43,8 @@ It returns:
 | `get-blockers` | Dependency chain up to 3 levels deep |
 | `draft-pr-description` | Structured PR description (deterministic, no LLM) |
 | `list-not-ready` | Open tickets in a project ranked worst-first |
+| `get-agent-brief` | Deterministic markdown brief for a coding agent |
+| `get-related-context` | Recent ticket comments with authors, and people connected to the linked Confluence spec (contributors, creator, owners) via Teamwork Graph Preview. Related-work hierarchy (parent/child/blocks/linked) depends on Preview availability and may return a friendly notice. |
 
 ---
 
@@ -70,27 +71,35 @@ It returns:
 ## Architecture
 
 ```
-MCP clients (Claude Code, Cursor, Inspector) ─▶ rovo:mcp tools (6 actions)
-Rovo agent (rovo:agent)                    ─▶ same actions
-                                                     │
-                                                     ▼
-                  action handlers ──▶  buildPack()  ──▶  11 rules  ──▶  score
-                             │
-              ┌──────────────┤──────────────┐
-              ▼              ▼              ▼
-         jira.js       confluence.js    core/*.js
-       (adapter)        (adapter)      (pure fns)
-              │              │
-              └──────────────┘
-                  Forge APIs
-                  (requestJira / requestConfluence)
+MCP clients (Claude Code, Cursor, Inspector) ——▶ rovo:mcp tools (8 actions)
+Rovo agent (rovo:agent)                    ——▶ same actions
+                                                      │
+                                                      ▼
+                   action handlers ——▶ buildPack() / related-context adapter ——▶ 11 rules / TWG
+                              │
+                ┌──────────────┴──────────────┐
+                ▼              ▼              ▼
+           jira.js       confluence.js    teamworkGraph.js
+        (adapter)        (adapter)          (adapter)
+                │              │              │
+                └──────────────┴──────────────┘
+                    Forge APIs
+                    (requestJira / requestConfluence / requestTeamworkGraph)
 
-MCP server (rovo:mcp)  ──▶  action handlers  ──▶  buildPack()
-Rovo agent (rovo:agent)──▶  same actions
+MCP server (rovo:mcp)  ——▶  action handlers  ——▶  buildPack()
+Rovo agent (rovo:agent)——▶  same actions
 
 Storage: @forge/kvs (site-scoped KV)
 Settings: built-in defaults (staleDays, rule toggles, vague words);
 kvs overrides are honoured when present, defaults used otherwise
+
+Auth: Jira/Confluence REST calls prefer `asUser()` (user's permissions) and fall back to `asApp()`
+when `asUser()` returns 401 — this happens for rovo:mcp tools invoked from external MCP
+clients where the user lacks an app consent entry. Teamwork Graph (`requestTeamworkGraph`)
+runs ONLY as the current user (`asUser()`); no `asApp()` fallback exists. If the calling
+user has no TWG consent, TWG queries return `unavailable` while Jira/Confluence data still
+returns via `asApp()` fallback. This means Jira/Confluence reads use the app's permissions
+as a fallback; TWG reads strictly require the user's consent.
 ```
 
 ---
@@ -99,10 +108,9 @@ kvs overrides are honoured when present, defaults used otherwise
 
 ```bash
 npm test
-# 170 tests, 9 test files
+# 211 tests, 14 test files
 ```
-
-Tests cover all 11 rules, ADF→text conversion, AC extraction, staleness, decisions, scoring, and defaults. No network calls — pure functions only.
+Tests cover all 11 rules, ADF→text conversion, AC extraction, staleness, decisions, scoring, defaults, the agent brief. No live network calls.
 
 ---
 
@@ -124,10 +132,10 @@ forge login
 forge register
 
 # 3. Deploy to development
-forge deploy -e development
+forge deploy -e development --approve MAJOR_VERSION_RULE
 
-# 4. Install on your site (Jira + Confluence)
-forge install -e development
+# 4. Install/upgrade on your site (Jira + Confluence)
+forge install -e development --upgrade
 
 # 5. (Optional) Seed demo data
 JIRA_BASE_URL=https://yoursite.atlassian.net \
@@ -137,6 +145,8 @@ node scripts/seed.js
 ```
 
 **Step 6 — Enable MCP for external clients (for Claude Code / Cursor)**
+
+See `docs/JUDGES.md` for permissions, seed data, expected results, and troubleshooting.
 
 1. Go to **Atlassian Administration** (admin.atlassian.com)
 2. From the sidebar, expand **Apps**
@@ -158,25 +168,28 @@ preflight/
 ├── vitest.config.js
 ├── src/
 │   ├── core/
-│   │   ├── adf.js            # ADF → plain text
-│   │   ├── ac.js             # Acceptance criteria extraction + vagueness
-│   │   ├── decisions.js      # Decision extraction from comments and pages
-│   │   ├── staleness.js      # Spec staleness + scope change detection
-│   │   ├── scoring.js        # Readiness score + band
-│   │   ├── defaults.js       # Default settings + merge
-│   │   ├── buildPack.js      # Central ContextPack assembler
-│   │   └── rules/            # 11 rule modules + index
+│   │   ├── adf.js             # ADF → plain text
+│   │   ├── ac.js              # Acceptance criteria extraction + vagueness
+│   │   ├── decisions.js       # Decision extraction from comments and pages
+│   │   ├── staleness.js       # Spec staleness + scope change detection
+│   │   ├── scoring.js         # Readiness score + band
+│   │   ├── defaults.js        # Default settings + merge
+│   │   ├── buildPack.js       # Central ContextPack assembler
+│   │   └── rules/             # 11 rule modules + index
 │   ├── adapters/
-│   │   ├── jira.js           # Jira REST v3 adapter
-│   │   └── confluence.js     # Confluence v2 (pages) + v1 (CQL) adapter
-│   ├── actions/              # 6 MCP action handlers
+│   │   ├── jira.js             # Jira REST v3 adapter
+│   │   ├── confluence.js       # Confluence v2 (pages) + v1 (CQL) adapter
+│   │   └── teamworkGraph.js    # Teamwork Graph curated queries adapter
+│   └── actions/              # 8 MCP action handlers
 ├── resource/
 │   └── agent/prompts/        # Rovo agent system prompt
 ├── scripts/
 │   └── seed.js               # Demo data seeder
-├── tests/                    # 9 test files, 170 tests
+├── tests/                    # 14 test files, 211 tests
 └── docs/
-    └── demo-script.md        # Video demo walkthrough
+    ├── JUDGES.md             # Judge setup, permissions, demo data
+    ├── devpost.md            # Devpost submission text
+    └── demo-script.md        # 5-minute demo script
 ```
 
 ---
@@ -185,5 +198,4 @@ preflight/
 
 - **Apps for Software Teams** (primary)
 - Bonus: Best app with Atlassian MCP
-- Bonus: Best Agents – Rovo/Assignable agents
-- Bonus: Best apps with Teamwork Graph integration
+- Bonus: Best Agents — Rovo/Assignable agents

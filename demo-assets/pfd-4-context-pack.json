@@ -1,0 +1,92 @@
+{
+  "issue": {
+    "key": "PFD-4",
+    "summary": "[PFD] Create refund API contract (blocks PFD-3)",
+    "descriptionText": "Define the refund API schema before the refund story can start.",
+    "status": "To Do",
+    "statusCategory": "new",
+    "assignee": "Subhash Kumar",
+    "priority": "Critical",
+    "labels": [],
+    "issueType": "Task",
+    "url": "https://one-atlas-gogx.atlassian.net/browse/PFD-4"
+  },
+  "acceptanceCriteria": {
+    "found": false,
+    "source": "none",
+    "items": [],
+    "vagueItems": []
+  },
+  "specs": [],
+  "decisions": [
+    {
+      "source": "jira_comment",
+      "author": "Subhash Kumar",
+      "date": "2026-12-18T05:33:29.845-0500",
+      "text": "Confirmed we will keep retry backoff capped at 3 attempts with exponential jitter before falling back to the dead-letter queue.",
+      "url": "https://one-atlas-gogx.atlassian.net/browse/PFD-4?focusedCommentId=84901",
+      "newerThanSpec": false
+    }
+  ],
+  "blockers": [],
+  "pullRequests": [],
+  "unansweredQuestions": [],
+  "scopeChangedAfterStart": false,
+  "limits": {
+    "truncated": false,
+    "notes": [
+      "issueCreated=2026-12-16T04:17:58.209-0500",
+      "issueUpdated=2026-12-18T05:37:21.165-0500",
+      "lastDescriptionChange=none"
+    ],
+    "ruleErrors": []
+  },
+  "verdict": {
+    "score": 65,
+    "band": "CAUTION",
+    "reasons": [
+      "No acceptance criteria found. Add an \"Acceptance Criteria\" section to the ticket description.",
+      "No linked Confluence spec found. The ticket has no design or requirements document."
+    ],
+    "flags": [
+      {
+        "id": "R01_NO_ACCEPTANCE_CRITERIA",
+        "severity": "high",
+        "penalty": 25,
+        "message": "No acceptance criteria found. Add an \"Acceptance Criteria\" section to the ticket description.",
+        "evidence": [
+          {
+            "label": "PFD-4",
+            "url": "https://one-atlas-gogx.atlassian.net/browse/PFD-4"
+          }
+        ],
+        "suggestedAction": "Add a clear \"Acceptance Criteria\" section with specific, verifiable items."
+      },
+      {
+        "id": "R03_NO_SPEC_LINKED",
+        "severity": "medium",
+        "penalty": 10,
+        "message": "No linked Confluence spec found. The ticket has no design or requirements document.",
+        "evidence": [
+          {
+            "label": "PFD-4",
+            "url": "https://one-atlas-gogx.atlassian.net/browse/PFD-4"
+          }
+        ],
+        "suggestedAction": "Link a Confluence page as a remote link on this ticket, or embed the URL in the description."
+      }
+    ]
+  },
+  "coverage": {
+    "partial": true,
+    "restricted": [],
+    "missing": [],
+    "truncated": false,
+    "warnings": [
+      "Development information is not available for this site, so pull request checks were skipped."
+    ]
+  },
+  "warnings": [
+    "Development information is not available for this site, so pull request checks were skipped."
+  ]
+}

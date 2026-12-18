@@ -1,0 +1,9 @@
+{
+  "note": "PFD-4 get-related-context output not yet captured. Expected: ticketComments with IDs 84901-84903, relatedWork with PFD-2 & PFD-3, warnings: []",
+  "issueKey": "PFD-4",
+  "ticketComments": [],
+  "specPeople": [],
+  "relatedWork": [],
+  "warnings": [],
+  "status": "pending_capture"
+}

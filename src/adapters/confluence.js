@@ -71,6 +71,26 @@ export async function fetchPageById(pageId) {
   return normaliseV2Page(data);
 }
 
+export async function fetchPageByIdDetailed(pageId) {
+  const res = await requestConfluence(
+    route`/wiki/api/v2/pages/${pageId}?body-format=storage`,
+  );
+
+  if (!res.ok) {
+    let body = '';
+    try { body = await res.text(); } catch (_) { body = '<unreadable>'; }
+    if (res.status === 404) {
+      console.error(`[Preflight] fetchPageByIdDetailed(${pageId}): 404 — page not found`);
+      return { page: null, error: { status: 404, message: 'Page not found' } };
+    }
+    console.error(`[Preflight] fetchPageByIdDetailed(${pageId}) failed: ${res.status} — ${body.slice(0, 400)}`);
+    return { page: null, error: { status: res.status, message: `Unable to load page (HTTP ${res.status})` } };
+  }
+
+  const data = await res.json();
+  return { page: normaliseV2Page(data), error: null };
+}
+
 function normaliseV2Page(page) {
   const bodyValue = page.body && page.body.storage && page.body.storage.value;
   const excerpt = bodyValue ? htmlToText(bodyValue).slice(0, 600) : '';
@@ -237,6 +257,91 @@ export async function findSpecsForIssue(remoteLinks, descText, issueKey) {
 
   console.error(`[Preflight] findSpecsForIssue(${issueKey}): returning ${specs.length} spec(s)`);
   return specs;
+}
+
+export async function findSpecsForIssueDetailed(remoteLinks, descText, issueKey) {
+  const specs = [];
+  const seenIds = new Set();
+  const restricted = [];
+  const missing = [];
+  const warnings = [];
+
+  const loadPage = async (pageId, url) => {
+    if (!pageId || seenIds.has(pageId)) return;
+    seenIds.add(pageId);
+
+    const { page, error } = await fetchPageByIdDetailed(pageId);
+    if (page) {
+      if (url && !page.url) page.url = url;
+      specs.push(page);
+      return;
+    }
+    if (error?.status === 404) {
+      missing.push({ pageId, url });
+    } else if (error?.status === 401 || error?.status === 403) {
+      restricted.push({ pageId, url, status: error.status });
+    } else {
+      warnings.push(`Unable to load linked page ${pageId} (${error?.status || 'unknown'})`);
+    }
+  };
+
+  // 1. Remote links pointing to Confluence
+  const confLinks = remoteLinks.filter(l => /atlassian\.net\/wiki/i.test(l.url));
+  console.error(`[Preflight] findSpecsForIssueDetailed(${issueKey}): ${confLinks.length} Confluence remote links found`);
+  for (const link of confLinks) {
+    const pageId = extractPageIdFromUrl(link.url);
+    console.error(`[Preflight] findSpecsForIssueDetailed(${issueKey}): remote link url="${link.url}" → pageId=${pageId}`);
+    await loadPage(pageId, link.url);
+  }
+
+  // 2. Inline URL scan of description
+  for (const url of extractConfluenceUrls(descText)) {
+    const pageId = extractPageIdFromUrl(url);
+    await loadPage(pageId, url);
+  }
+
+  // 3. CQL fallback when no accessible spec was found.
+  // Results are re-fetched individually so a page that search exposes but the
+  // user cannot read never enters the pack or the restricted list with content.
+  const addSearchResult = async found => {
+    for (const result of found) {
+      if (!result || !result.pageId) continue;
+      if (seenIds.has(result.pageId)) continue;
+      seenIds.add(result.pageId);
+
+      const { page, error } = await fetchPageByIdDetailed(result.pageId);
+      if (page) {
+        if (result.url && !page.url) page.url = result.url;
+        specs.push(page);
+        continue;
+      }
+      if (error?.status === 404) {
+        missing.push({ pageId: result.pageId, url: result.url });
+      } else if (error?.status === 401 || error?.status === 403) {
+        restricted.push({ pageId: result.pageId, url: result.url, status: error.status });
+      } else {
+        warnings.push(`Unable to load linked page ${result.pageId} (${error?.status || 'unknown'})`);
+      }
+    }
+  };
+
+  if (specs.length === 0) {
+    console.error(`[Preflight] findSpecsForIssueDetailed(${issueKey}): no specs from links, trying CQL fallback`);
+    const cql   = `type = page AND text ~ "${issueKey}" ORDER BY lastModified DESC`;
+    const found = await searchConfluence(cql, 3);
+    await addSearchResult(found);
+    console.error(`[Preflight] findSpecsForIssueDetailed(${issueKey}): CQL fallback found ${found.length} pages`);
+  }
+
+  console.error(`[Preflight] findSpecsForIssueDetailed(${issueKey}): ${specs.length} spec(s), ${restricted.length} restricted, ${missing.length} missing`);
+
+  return {
+    specs,
+    restricted,
+    missing,
+    warnings,
+    partial: restricted.length > 0 || missing.length > 0 || warnings.length > 0,
+  };
 }
 
 /**

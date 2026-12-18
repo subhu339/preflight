@@ -282,3 +282,43 @@ describe('runRules contract', () => {
     expect(band).toBe('CAUTION'); // not READY because of high flag
   });
 });
+
+// ── Empty ticket: clean, useful result, not an error ────────────────────────
+
+describe('empty ticket result', () => {
+  it('returns a clean NOT_READY pack with useful reasons and no error when there is no description, links, or comments', () => {
+    const pack = buildPack({
+      issue: makeIssue({ descriptionText: '', comments: [], changelog: [] }),
+      remoteLinks: [],
+      prs: [],
+      specs: [],
+      settings,
+      detail: 'full',
+    });
+
+    expect(pack.error).toBeUndefined();
+    expect(pack.verdict.band).toBe('NOT_READY');
+    expect(pack.verdict.score).toBeLessThan(50);
+    expect(pack.verdict.reasons.length).toBeGreaterThan(0);
+    for (const reason of pack.verdict.reasons) {
+      expect(typeof reason).toBe('string');
+      expect(reason.length).toBeGreaterThan(0);
+    }
+
+    const ids = pack.verdict.flags.map(f => f.id);
+    expect(ids).toEqual(expect.arrayContaining([
+      'R11_NO_DESCRIPTION',
+      'R01_NO_ACCEPTANCE_CRITERIA',
+      'R03_NO_SPEC_LINKED',
+    ]));
+
+    expect(pack.issue.url).toMatch(/^https:\/\//);
+    expect(pack.issue.url).not.toContain('your-site');
+    for (const flag of pack.verdict.flags) {
+      for (const ev of flag.evidence) {
+        expect(ev.url).toMatch(/^https:\/\//);
+        expect(ev.url).not.toContain('your-site');
+      }
+    }
+  });
+});

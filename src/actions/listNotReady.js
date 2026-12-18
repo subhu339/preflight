@@ -80,7 +80,7 @@ async function scoreIssue(issueSummary, settings) {
       priority: issueSummary.priority,
       labels: [],
       issueType: 'Task',
-      url: `https://your-site.atlassian.net/browse/${issueSummary.key}`,
+      url: issueSummary.url || '',
       comments: [],
       changelog: [],
     };

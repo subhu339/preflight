@@ -78,13 +78,15 @@ export function computeStaleness(spec, lastDescriptionChangeAt, issueCreatedAt, 
  * from a Jira changelog array.
  *
  * Jira records the issue's INITIAL field values (summary, description, …) as
- * the first changelog history, timestamped at (or within a second of) the
- * issue's creation. Those entries are creation noise, not requirement changes:
- * the spec page routinely predates the ticket, so counting them makes every
- * freshly-seeded ticket look stale. When issueCreatedAt is supplied, entries
- * at or before that timestamp are ignored; only strictly-later edits count.
+ * the first changelog history, timestamped at, before, or slightly after the
+ * issue's creation (Jira clock skew). Those entries are creation noise, not
+ * requirement changes: the spec page routinely predates the ticket, so counting
+ * them makes every freshly-seeded ticket look stale. When issueCreatedAt is
+ * supplied, entries at or before that timestamp are ignored, as are initial
+ * entries within a short skew window whose description/summary values were
+ * empty before the change. Only strictly-later real edits count.
  *
- * @param {Array<{ created: string, items: Array<{ field: string, fromString?: string }> }>} changelog
+ * @param {Array<{ created: string, items: Array<{ field: string, fromString?: string, toString?: string }> }>} changelog
  * @param {string|null} issueCreatedAt – ISO creation date of the issue
  * @returns {string|null} ISO date string, or null if no such change found
  */
@@ -92,6 +94,7 @@ export function findLastDescriptionChange(changelog, issueCreatedAt) {
   if (!Array.isArray(changelog)) return null;
 
   const createdMs = issueCreatedAt ? new Date(issueCreatedAt).getTime() : null;
+  const CREATION_SKEW_MS = 5000;
 
   let latest = null;
 
@@ -106,6 +109,20 @@ export function findLastDescriptionChange(changelog, issueCreatedAt) {
     const t = new Date(entry.created).getTime();
     // Skip creation-time histories: timestamp equal to (or before) issue creation.
     if (createdMs !== null && !Number.isNaN(t) && t <= createdMs) continue;
+
+    // Also skip the initial history entry when the clock is slightly ahead of
+    // the issue's created timestamp. It has empty fromString values, so it is
+    // the initial field set, not a requirement change.
+    const isInitialCreation =
+      createdMs !== null &&
+      !Number.isNaN(t) &&
+      Math.abs(t - createdMs) <= CREATION_SKEW_MS &&
+      entry.items.some(item =>
+        item &&
+        (item.field === 'description' || item.field === 'summary') &&
+        (item.fromString || '') === ''
+      );
+    if (isInitialCreation) continue;
 
     const d = new Date(entry.created);
     if (!latest || d > new Date(latest)) {

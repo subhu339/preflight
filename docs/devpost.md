@@ -4,15 +4,14 @@
 Preflight
 
 ## Tagline
-Ship-readiness context for AI agents and teams — 6 MCP tools, 11 rules, real Jira + Confluence data.
+Ship-readiness context for AI agents and teams — 8 MCP tools, 11 rules, real Jira + Confluence data, Teamwork Graph integration.
 
 ## Category
 Apps for Software Teams
 
 ## Bonus prizes submitting for
 - Best app with Atlassian MCP
-- Best Agents – Rovo/Assignable agents
-- Best apps with Teamwork Graph integration
+- Best Agents — Rovo/Assignable agents
 
 ---
 
@@ -28,7 +27,7 @@ Teams have the same problem. Sprint planning spends 30 minutes asking "is this t
 
 Preflight is a Forge app that assembles the full context a ticket needs and delivers a verdict before work starts.
 
-It exposes 6 tools over MCP:
+It exposes 8 tools over MCP:
 
 **get-context-pack** — The core tool. For any Jira issue key, it returns: acceptance criteria (extracted from the description), vague AC items flagged by name, all linked Confluence specs with staleness status, decisions extracted from comments and Confluence pages, open blockers, linked pull requests, unanswered questions, and a readiness score from 0–100 with the top 3 reasons.
 
@@ -42,19 +41,23 @@ It exposes 6 tools over MCP:
 
 **list-not-ready** — Lists open tickets in a project ranked by readiness score, worst first. Used for sprint triage.
 
+**get-agent-brief** — Deterministic markdown brief for a coding agent: verdict, top flags, AC checklist, spec links, decisions, and next actions.
+
+**get-related-context** — Returns recent ticket comments with authors, and the people connected to the ticket's linked Confluence spec (contributors, creator, owners) using the Teamwork Graph Preview API curated queries (`jiraWorkItemComments`, `confluencePageContributors`, `confluencePageCreator`, `confluencePageOwners`). Related-work hierarchy (`jiraWorkItemHierarchy` for parent/child/blocks/linked) depends on Preview availability and returns a friendly notice if unavailable. Requires 8 `read:graph:*` scopes. Jira/Confluence REST calls prefer `asUser()` and fall back to `asApp()`; Teamwork Graph runs strictly as the current user (`asUser()`) with no fallback.
+
 ### How it uses Atlassian platform features
 
 **Forge** hosts the entire app: functions, MCP server, and Rovo agent. No external infrastructure.
 
-**rovo:mcp** exposes all 6 tools over the standard MCP protocol. Any MCP-compatible AI tool (Claude Code, Cursor, any client) can call them with no additional setup beyond enabling the server in Atlassian Administration.
+**rovo:mcp** exposes all 8 tools over the standard MCP protocol. Any MCP-compatible AI tool (Claude Code, Cursor, any client) can call them with no additional setup beyond enabling the server in Atlassian Administration.
 
 **rovo:agent** wraps the tools as a Rovo assistant with a conversational system prompt. Teams can ask questions in natural language inside Jira.
-
-**Teamwork Graph** — Preflight consumes the graph by reading issue links (blockers), remote links (spec connections), and comment threads (decisions), then synthesises them into a readiness verdict. This is the graph in action: goals connected to work (spec linked to issue), decisions made (comments), people assigned, blockers preventing progress.
 
 **Jira REST v3** for issue data, comments, changelog, and remote links.
 
 **Confluence v2 API** for page fetch; v1 CQL for search. Two separate response normalisers, both mapping to one internal spec shape.
+
+**Teamwork Graph Preview API** (curated queries: `jiraWorkItemComments`, `confluencePageContributors`, `confluencePageCreator`, `confluencePageOwners` — for ticket comments and spec people; `jiraWorkItemHierarchy` for related-work hierarchy depends on Preview availability) for unified cross-product context. Requires 8 `read:graph:*` scopes.
 
 **Built-in settings defaults** — the staleness threshold and rule toggles ship as code defaults; actions fall back to them when no stored overrides exist.
 
@@ -66,16 +69,18 @@ ADF (Atlassian Document Format) is converted to plain text before any text analy
 
 The R08 (decision drift) rule extracts numeric tokens from decision comments and spec excerpts and fires when a decision contains a number not present in the spec. The heuristic is documented with its known false-positive case (numbers that appear in both but in different contexts).
 
-All core functions are covered by 170 unit tests with no network calls or Forge dependencies.
+All core functions are covered by 211 unit tests across 14 test files, with no network calls or Forge dependencies.
 
 ### Installation
 
 ```bash
 forge login
 forge register
-forge deploy -e development
-forge install -e development
+forge deploy -e development --approve MAJOR_VERSION_RULE
+forge install -e development --upgrade
 ```
+
+The `--approve MAJOR_VERSION_RULE` is needed because this release bumps the manifest version. An existing install must be upgraded for the new version to appear. If you are deploying a fresh app, `forge install -e development` is enough; the approval is only for the version change.
 
 A seed script (`node scripts/seed.js`) creates 4 demo tickets (one READY, one CAUTION, one NOT_READY, one blocker) with linked Confluence specs and decision comments.
 

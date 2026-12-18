@@ -3,31 +3,130 @@
  *
  * Auth policy: calls prefer Forge's asUser() (runs as the invoking user, so
  * tool output respects that user's permissions) and fall back to asApp()
- * when asUser() has no credentials — which happens for rovo:mcp tools invoked
- * from external MCP clients, where asUser() returns "Authentication Required"
- * until the user has an app consent entry under Connected apps (known Forge
- * issue). App scopes in manifest.yml cover all read paths used here.
+ * when asUser() returns 401 — which happens for rovo:mcp tools invoked
+ * from external MCP clients where the user lacks an app consent entry under
+ * Connected apps (known Forge issue). App scopes in manifest.yml cover all
+ * read paths used here.
  * Shapes are normalised to the internal ContextPack format.
  *
- * URL policy: the site host is extracted from data.self on every response.
- * Never hardcode a host.
+ * URL policy: the site host is fetched from /rest/api/3/serverInfo (baseUrl)
+ * on first use and cached. Never hardcode a host and never derive it from
+ * an API gateway address (e.g. api.atlassian.com).
  *
  * Error policy: every non-2xx logs method + URL + status + body.
  */
 import api, { route } from '@forge/api';
 import { adfToText, htmlToText } from '../core/adf.js';
 
-// ─── helpers ─────────────────────────────────────────────────────────────────
+const SITE_INFO_CACHE = new Map();
 
-/** Extract the base URL (scheme + host) from a Jira API self link. */
+/**
+ * Fetch the real site info from /rest/api/3/serverInfo.
+ * Returns { baseUrl, cloudId } (e.g. baseUrl="https://one-atlas-gogx.atlassian.net", cloudId="abc123").
+ * Caches the result for the lifetime of the invocation.
+ */
+async function getSiteInfo() {
+  if (SITE_INFO_CACHE.has('info')) {
+    return SITE_INFO_CACHE.get('info');
+  }
+  try {
+    const res = await api.asApp().requestJira(route`/rest/api/3/serverInfo`);
+    if (res.ok) {
+      const data = await res.json();
+      if (data.baseUrl) {
+        const info = {
+          baseUrl: data.baseUrl.replace(/\/+$/, ''),
+          cloudId: data.cloudId || null,
+        };
+        SITE_INFO_CACHE.set('info', info);
+        return info;
+      }
+    }
+  } catch (err) {
+    console.error('[Preflight] getSiteInfo failed:', err.message);
+  }
+  return { baseUrl: null, cloudId: null };
+}
+
+/**
+ * Get the cached real site base URL, or fetch it if not yet cached.
+ */
+export async function getRealSiteBase() {
+  const info = await getSiteInfo();
+  return info.baseUrl;
+}
+
+/**
+ * Get the cached cloudId, or fetch it if not yet cached.
+ */
+export async function getRealCloudId() {
+  const info = await getSiteInfo();
+  return info.cloudId;
+}
+
+/**
+ * Build a browse URL for an issue from the real site base.
+ */
+export async function buildIssueUrl(issueKey) {
+  const base = await getRealSiteBase();
+  return base ? `${base}/browse/${issueKey}` : '';
+}
+
+/**
+ * Build a browse URL for a comment from the real site base.
+ */
+export async function buildCommentUrl(issueKey, commentId) {
+  const base = await getRealSiteBase();
+  return base ? `${base}/browse/${issueKey}?focusedCommentId=${commentId}` : '';
+}
+
+/**
+ * Build a browse URL for a blocker from the real site base.
+ */
+export async function buildBlockerUrl(blockerKey) {
+  const base = await getRealSiteBase();
+  return base ? `${base}/browse/${blockerKey}` : '';
+}
+
+/** Extract the base URL (scheme + host) from a Jira API self link. Kept for backward compatibility. */
 export function siteBaseFromSelf(self) {
-  if (!self) return 'https://your-site.atlassian.net';
+  if (!self) return null;
   try {
     const u = new URL(self);
+    if (!u.protocol || !u.host) return null;
     return `${u.protocol}//${u.host}`;
   } catch (_) {
-    return 'https://your-site.atlassian.net';
+    return null;
   }
+}
+
+/** Build a browse URL from an issue self link (synchronous, for tests). */
+export function issueUrlFromSelf(self, issueKey) {
+  const base = siteBaseFromSelf(self);
+  return base ? `${base}/browse/${issueKey}` : '';
+}
+
+/** Normalise one /search/jql result, deriving a real browse URL when possible (synchronous, for tests). */
+export function mapSearchIssue(issue, fallbackBase = '') {
+  const base = siteBaseFromSelf(issue.self) || fallbackBase || '';
+  const fields = issue.fields || {};
+  return {
+    id: issue.id,
+    key: issue.key,
+    summary: fields.summary || '',
+    status: (fields.status && fields.status.name) || '',
+    statusCategory: (fields.status && fields.status.statusCategory && fields.status.statusCategory.key) || 'new',
+    assignee: (fields.assignee && fields.assignee.displayName) || null,
+    priority: (fields.priority && fields.priority.name) || 'Medium',
+    descriptionText: fields.description
+      ? (typeof fields.description === 'object'
+        ? adfToText(fields.description)
+        : htmlToText(String(fields.description)))
+      : '',
+    self: issue.self || '',
+    siteBase: base,
+    url: base ? `${base}/browse/${issue.key}` : '',
+  };
 }
 
 async function checkResponse(res, label) {
@@ -42,13 +141,16 @@ async function checkResponse(res, label) {
   return res;
 }
 
+async function readErrorBody(res) {
+  try { return await res.text(); } catch (_) { return '<unreadable>'; }
+}
+
+function httpError(status, message) {
+  return { status, message };
+}
+
 /**
  * requestJira wrapper: asUser() first, asApp() fallback.
- *
- * External MCP invocations of rovo:mcp tools can lack user credentials, in
- * which case asUser() throws or the API answers 401 "Authentication Required".
- * asApp() authenticates with the app's own scopes, which cover every read
- * path in this adapter.
  */
 async function requestJira(routeObj, init) {
   try {
@@ -61,7 +163,7 @@ async function requestJira(routeObj, init) {
   return api.asApp().requestJira(routeObj, init);
 }
 
-// ─── fetchIssue ───────────────────────────────────────────────────────────────
+// ── fetchIssue ────────────────────────────────────────────────────────────
 
 export async function fetchIssue(issueKey) {
   const fields = [
@@ -75,7 +177,7 @@ export async function fetchIssue(issueKey) {
   await checkResponse(res, `fetchIssue(${issueKey})`);
 
   const data = await res.json();
-  const siteBase = siteBaseFromSelf(data.self);
+  const siteBase = await getRealSiteBase();
   const fields_ = data.fields || {};
   const status = fields_.status || {};
   const statusCategory = (status.statusCategory && status.statusCategory.key) || 'new';
@@ -85,15 +187,22 @@ export async function fetchIssue(issueKey) {
     ? (typeof rawDescription === 'object' ? adfToText(rawDescription) : htmlToText(String(rawDescription)))
     : '';
 
-  const comments = ((fields_.comment && fields_.comment.comments) || []).map(c => ({
-    id: c.id,
-    author: c.author?.displayName || 'Unknown',
-    date: c.created || '',
-    text: c.body
-      ? (typeof c.body === 'object' ? adfToText(c.body) : String(c.body))
-      : '',
-    url: `${siteBase}/browse/${issueKey}?focusedCommentId=${c.id}`,
-  }));
+    const comments = ((fields_.comment && fields_.comment.comments) || []).map(c => {
+      const commentId = c.id;
+      const issueUrl = siteBase ? `${siteBase}/browse/${issueKey}` : '';
+      const commentUrl = commentId && siteBase
+        ? `${siteBase}/browse/${issueKey}?focusedCommentId=${commentId}`
+        : issueUrl;
+      return {
+        id: commentId,
+        author: c.author?.displayName || 'Unknown',
+        date: c.created || '',
+        text: c.body
+          ? (typeof c.body === 'object' ? adfToText(c.body) : String(c.body))
+          : '',
+        url: commentUrl,
+      };
+    });
 
   const changelog = ((data.changelog && data.changelog.histories) || []).map(h => ({
     created: h.created || '',
@@ -115,7 +224,7 @@ export async function fetchIssue(issueKey) {
     priority: (fields_.priority && fields_.priority.name) || 'Medium',
     labels: fields_.labels || [],
     issueType: (fields_.issuetype && fields_.issuetype.name) || 'Task',
-    url: `${siteBase}/browse/${issueKey}`,
+    url: await buildIssueUrl(issueKey),
     self: data.self || '',
     siteBase,
     created: fields_.created || '',
@@ -126,7 +235,7 @@ export async function fetchIssue(issueKey) {
   };
 }
 
-// ─── fetchRemoteLinks ─────────────────────────────────────────────────────────
+// ── fetchRemoteLinks ──────────────────────────────────────────────────────
 
 export async function fetchRemoteLinks(issueKey) {
   const res = await requestJira(
@@ -148,38 +257,69 @@ export async function fetchRemoteLinks(issueKey) {
   })).filter(l => l.url);
 }
 
-// ─── fetchPullRequests ────────────────────────────────────────────────────────
+export async function fetchRemoteLinksDetailed(issueKey) {
+  const res = await requestJira(
+    route`/rest/api/3/issue/${issueKey}/remotelink`,
+  );
+  if (!res.ok) {
+    const body = await readErrorBody(res);
+    console.error(`[Preflight] fetchRemoteLinksDetailed(${issueKey}) failed: ${res.status} — ${body.slice(0, 300)}`);
+    return { links: [], error: httpError(res.status, `Unable to load remote links (HTTP ${res.status})`) };
+  }
+  const data = await res.json();
+  if (!Array.isArray(data)) {
+    return { links: [], error: httpError(0, 'Unexpected remote links response') };
+  }
+  return {
+    links: data.map(link => ({
+      url: (link.object && link.object.url) || '',
+      title: (link.object && link.object.title) || '',
+      type: (link.relationship) || 'links to',
+      id: link.id,
+    })).filter(l => l.url),
+    error: null,
+  };
+}
+
+// ── fetchPullRequests ─────────────────────────────────────────────────────
 
 export async function fetchPullRequests(issueId, issueKey) {
+  return (await fetchPullRequestsDetailed(issueId, issueKey)).prs;
+}
+
+export async function fetchPullRequestsDetailed(issueId, issueKey) {
   if (!issueId) {
-    console.error(`[Preflight] fetchPullRequests(${issueKey}): no issueId supplied, skipping`);
-    return [];
+    console.error(`[Preflight] fetchPullRequestsDetailed(${issueKey}): no issueId supplied, skipping`);
+    return { prs: [], error: null, skipped: true };
   }
   try {
     const res = await requestJira(
       route`/rest/dev-status/1.0/issue/detail?issueId=${issueId}&dataType=pullrequest&applicationType=github`,
     );
     if (!res.ok) {
-      let body = '';
-      try { body = await res.text(); } catch (_) { body = '<unreadable>'; }
-      console.error(`[Preflight] fetchPullRequests(${issueKey}) returned ${res.status} — dev-status not available. Body: ${body.slice(0, 200)}`);
-      return [];
+      const body = await readErrorBody(res);
+      console.error(`[Preflight] fetchPullRequestsDetailed(${issueKey}) returned ${res.status} — dev-status not available. Body: ${body.slice(0, 200)}`);
+      // Updated message per requirement
+      return { prs: [], error: httpError(res.status, 'Development information is not available for this site, so pull request checks were skipped.') };
     }
     const data = await res.json();
     const details = (data.detail && data.detail[0] && data.detail[0].pullRequests) || [];
-    return details.map(pr => ({
-      url: pr.url || '',
-      title: pr.name || pr.title || '',
-      status: pr.status || '',
-      branchName: (pr.source && pr.source.branch && pr.source.branch.name) || '',
-    }));
+    return {
+      prs: details.map(pr => ({
+        url: pr.url || '',
+        title: pr.name || pr.title || '',
+        status: pr.status || '',
+        branchName: (pr.source && pr.source.branch && pr.source.branch.name) || '',
+      })),
+      error: null,
+    };
   } catch (err) {
-    console.error(`[Preflight] fetchPullRequests(${issueKey}) threw: ${err.message}`);
-    return [];
+    console.error(`[Preflight] fetchPullRequestsDetailed(${issueKey}) threw: ${err.message}`);
+    return { prs: [], error: httpError(0, err.message) };
   }
 }
 
-// ─── searchIssues ─────────────────────────────────────────────────────────────
+// ── searchIssues ──────────────────────────────────────────────────────────
 
 export async function searchIssues(jql, fields = ['summary', 'status', 'assignee', 'priority', 'description'], maxResults = 50) {
   const res = await requestJira(route`/rest/api/3/search/jql`, {
@@ -194,36 +334,47 @@ export async function searchIssues(jql, fields = ['summary', 'status', 'assignee
     throw Object.assign(new Error(`Jira search failed: ${res.status}`), { status: res.status, body });
   }
   const data = await res.json();
-  return (data.issues || []).map(issue => ({
-    id: issue.id,
-    key: issue.key,
-    summary: (issue.fields && issue.fields.summary) || '',
-    status: (issue.fields && issue.fields.status && issue.fields.status.name) || '',
-    statusCategory: (issue.fields && issue.fields.status && issue.fields.status.statusCategory && issue.fields.status.statusCategory.key) || 'new',
-    assignee: (issue.fields && issue.fields.assignee && issue.fields.assignee.displayName) || null,
-    priority: (issue.fields && issue.fields.priority && issue.fields.priority.name) || 'Medium',
-    descriptionText: issue.fields && issue.fields.description
-      ? (typeof issue.fields.description === 'object'
-        ? adfToText(issue.fields.description)
-        : htmlToText(String(issue.fields.description)))
-      : '',
-  }));
+  const siteBase = await getRealSiteBase();
+  return (data.issues || []).map(issue => {
+    const fields_ = issue.fields || {};
+    return {
+      id: issue.id,
+      key: issue.key,
+      summary: fields_.summary || '',
+      status: (fields_.status && fields_.status.name) || '',
+      statusCategory: (fields_.status && fields_.status.statusCategory && fields_.status.statusCategory.key) || 'new',
+      assignee: (fields_.assignee && fields_.assignee.displayName) || null,
+      priority: (fields_.priority && fields_.priority.name) || 'Medium',
+      descriptionText: fields_.description
+        ? (typeof fields_.description === 'object'
+          ? adfToText(fields_.description)
+          : htmlToText(String(fields_.description)))
+        : '',
+      self: issue.self || '',
+      siteBase,
+      url: siteBase ? `${siteBase}/browse/${issue.key}` : '',
+    };
+  });
 }
 
-// ─── fetchBlockers ────────────────────────────────────────────────────────────
+// ── fetchBlockers ─────────────────────────────────────────────────────────
 
 export async function fetchBlockers(issueKey, maxDepth = 2, _currentDepth = 0) {
+  return (await fetchBlockersDetailed(issueKey, maxDepth)).blockers;
+}
+
+async function fetchBlockersRecursive(issueKey, maxDepth, depth, warnings) {
   const res = await requestJira(
     route`/rest/api/3/issue/${issueKey}?fields=issuelinks,summary,status`,
   );
   if (!res.ok) {
-    let body = '';
-    try { body = await res.text(); } catch (_) { body = '<unreadable>'; }
-    console.error(`[Preflight] fetchBlockers(${issueKey}) failed: ${res.status} — ${body.slice(0, 300)}`);
+    const body = await readErrorBody(res);
+    console.error(`[Preflight] fetchBlockersRecursive(${issueKey}) failed: ${res.status} — ${body.slice(0, 300)}`);
+    warnings.push(`Unable to load blocker ${issueKey} (HTTP ${res.status})`);
     return [];
   }
   const data = await res.json();
-  const siteBase = siteBaseFromSelf(data.self);
+  const siteBase = await getRealSiteBase();
   const links = (data.fields && data.fields.issuelinks) || [];
 
   const blockers = [];
@@ -239,15 +390,25 @@ export async function fetchBlockers(issueKey, maxDepth = 2, _currentDepth = 0) {
         status: (b.fields && b.fields.status && b.fields.status.name) || '',
         statusCategory,
         resolved,
-        url: `${siteBase}/browse/${b.key}`,
-        depth: _currentDepth + 1,
+        url: await buildBlockerUrl(b.key),
+        depth: depth + 1,
         children: [],
       };
-      if (!resolved && _currentDepth + 1 < maxDepth) {
-        blocker.children = await fetchBlockers(b.key, maxDepth, _currentDepth + 1);
+      if (!resolved && depth + 1 < maxDepth) {
+        blocker.children = await fetchBlockersRecursive(b.key, maxDepth, depth + 1, warnings);
       }
       blockers.push(blocker);
     }
   }
   return blockers;
+}
+
+export async function fetchBlockersDetailed(issueKey, maxDepth = 2) {
+  const warnings = [];
+  const blockers = await fetchBlockersRecursive(issueKey, maxDepth, 0, warnings);
+  return {
+    blockers,
+    error: warnings.length ? httpError(0, warnings.join('; ')) : null,
+    warnings,
+  };
 }

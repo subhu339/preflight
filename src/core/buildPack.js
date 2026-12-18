@@ -10,7 +10,7 @@
 import { extractAcceptanceCriteria, classifyVagueness } from './ac.js';
 import { extractDecisionsFromComments, extractDecisionsFromPages, mergeDecisions, findUnansweredQuestions } from './decisions.js';
 import { computeStaleness, findLastDescriptionChange, detectScopeChange } from './staleness.js';
-import { runRules } from './rules/index.js';
+import { runRulesWithDiagnostics } from './rules/index.js';
 import { computeReadiness } from './scoring.js';
 
 /**
@@ -113,7 +113,7 @@ export function buildPack({ issue, remoteLinks, prs, specs, blockers: blockersAr
   };
 
   // ── Scoring ───────────────────────────────────────────────────────────────
-  const flags = runRules(scoringPack, settings);
+  const { flags, errors: ruleErrors } = runRulesWithDiagnostics(scoringPack, settings);
   const { score, band, reasons } = computeReadiness(flags);
 
   // ── Staleness debug notes (surface in the tool result, not only logs) ────
@@ -158,7 +158,7 @@ export function buildPack({ issue, remoteLinks, prs, specs, blockers: blockersAr
     unansweredQuestions: isBrief ? unansweredQuestions.slice(0, 2) : unansweredQuestions,
     scopeChangedAfterStart,
     lastDescriptionChangeAt,
-    limits: { truncated: isBrief, notes },
+    limits: { truncated: isBrief, notes, ruleErrors },
     verdict: { score, band, reasons, flags: isBrief ? flags.slice(0, 3) : flags },
   };
 

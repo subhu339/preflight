@@ -4,7 +4,8 @@ import {
   findLastDescriptionChange,
   detectScopeChange,
 } from '../src/core/staleness.js';
-import { annotateSpecStaleness } from '../src/core/buildPack.js';
+import { buildPack, annotateSpecStaleness } from '../src/core/buildPack.js';
+import { mergeSettings } from '../src/core/defaults.js';
 
 // ── computeStaleness (new signature: spec, lastDescChange, issueCreated, days)
 
@@ -232,6 +233,27 @@ describe('findLastDescriptionChange', () => {
     expect(findLastDescriptionChange(changelog, created)).toBe('2026-12-15T10:05:07.000Z');
   });
 
+  it('ignores an initial creation entry Jira timestamps slightly after issue creation', () => {
+    const created = '2026-12-15T10:05:00.000Z';
+    const changelog = [
+      { created: '2026-12-15T10:05:00.750Z', items: [
+        { field: 'summary', fromString: '', toString: 'Checkout flow' },
+        { field: 'description', fromString: '', toString: '...' },
+      ]},
+      { created: '2026-12-15T10:06:00.000Z', items: [{ field: 'Comment' }] },
+    ];
+    expect(findLastDescriptionChange(changelog, created)).toBeNull();
+  });
+
+  it('still counts a real description edit a few seconds after creation', () => {
+    const created = '2026-12-15T10:05:00.000Z';
+    const changelog = [
+      { created, items: [{ field: 'description', fromString: '', toString: 'v1' }] },
+      { created: '2026-12-15T10:05:03.000Z', items: [{ field: 'description', fromString: 'v1', toString: 'v2' }] },
+    ];
+    expect(findLastDescriptionChange(changelog, created)).toBe('2026-12-15T10:05:03.000Z');
+  });
+
   it('without issueCreatedAt the caller filters nothing (back-compat)', () => {
     const changelog = [
       { created: '2026-12-15T10:05:00.000Z', items: [{ field: 'summary' }] },
@@ -273,5 +295,63 @@ describe('detectScopeChange', () => {
 
   it('returns false for null', () => {
     expect(detectScopeChange(null)).toBe(false);
+  });
+});
+
+// ── PFD-1 end-to-end: spec predates ticket, creation-noise changelog entry ──
+
+describe('PFD-1 end-to-end', () => {
+  const created = '2026-12-15T10:05:00.000Z';
+  const issue = {
+    key: 'PFD-1',
+    summary: 'Implement checkout payment flow',
+    descriptionText: '## Acceptance Criteria\n- User can select payment method: card, wallet, or bank transfer\n- Payment confirmation shown within 3 seconds of authorisation\n- Failed payments show error code and retry option\n- All transactions logged to audit trail',
+    status: 'To Do',
+    statusCategory: 'new',
+    assignee: 'Alice',
+    priority: 'High',
+    labels: [],
+    issueType: 'Story',
+    url: 'https://one-atlas-gogx.atlassian.net/browse/PFD-1',
+    comments: [],
+    changelog: [{
+      created: '2026-12-15T10:05:00.750Z',
+      items: [
+        { field: 'summary', fromString: '', toString: 'Implement checkout payment flow' },
+        { field: 'description', fromString: '', toString: '...' },
+      ],
+    }],
+    created,
+    updated: created,
+  };
+  const spec = {
+    pageId: '1',
+    title: '[PFD] Payment Checkout Spec v2',
+    url: 'https://one-atlas-gogx.atlassian.net/wiki/spaces/ENG/pages/1',
+    lastModified: '2026-12-15T10:00:00.000Z',
+    lastModifiedBy: 'Bob',
+    excerpt: '',
+    labels: [],
+    staleVsIssue: false,
+    staleDays: 0,
+  };
+
+  it('is READY when the spec predates the ticket and the only description entry is creation noise', () => {
+    const last = findLastDescriptionChange(issue.changelog, issue.created);
+    const specs = annotateSpecStaleness([spec], issue, last, 14);
+    const pack = buildPack({
+      issue,
+      remoteLinks: [],
+      prs: [],
+      specs,
+      settings: mergeSettings(null),
+      detail: 'full',
+    });
+
+    expect(last).toBeNull();
+    expect(specs[0].staleVsIssue).toBe(false);
+    expect(pack.verdict.band).toBe('READY');
+    expect(pack.verdict.score).toBe(100);
+    expect(pack.verdict.flags.find(f => f.id === 'R04_STALE_SPEC')).toBeUndefined();
   });
 });

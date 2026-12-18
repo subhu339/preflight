@@ -9,6 +9,8 @@ modules:
         - get-blockers
         - draft-pr-description
         - list-not-ready
+        - get-agent-brief
+        - get-related-context
 
   action:
     - key: get-context-pack
@@ -125,18 +127,50 @@ modules:
           required: false
           description: "Optional sprint name or ID to filter by"
 
+    - key: get-agent-brief
+      name: Get agent brief
+      function: getAgentBrief
+      actionVerb: GET
+      description: |-
+        Builds a deterministic markdown brief for a coding agent: goal,
+        acceptance criteria, decisions with author and date, spec drift,
+        blockers, "do not assume" items, and questions to resolve first.
+        No LLM calls.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: "Jira issue key, e.g. PAY-101"
+
+    - key: get-related-context
+      name: Get related context
+      function: getRelatedContext
+      actionVerb: GET
+      description: |-
+        Returns related Jira work items, recent ticket comments with authors,
+        and the people connected to the ticket's linked Confluence spec using
+        the Teamwork Graph Preview API. Gracefully reports TWG_UNAVAILABLE
+        when Preview data cannot be read.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: "Jira issue key, e.g. PAY-101"
+
   rovo:agent:
     - key: preflight-agent
       name: Preflight Agent
-      description: |
+      description: |-
         Ship-readiness assistant. Ask about any Jira ticket to get a
         readiness verdict, decisions, and blockers before starting work.
       prompt: resource:agent-resource;prompts/agent.txt
       conversationStarters:
-        - "Is PAY-101 ready to build?"
-        - "What was decided about refunds?"
-        - "What is blocking PAY-101?"
-        - "Which tickets in PAY are not ready?"
+        - "Is this ticket ready to build?"
+        - "What do I need before starting this ticket?"
+        - "Which tickets are not ready?"
+        - "What decisions apply to this work?"
       actions:
         - get-context-pack
         - check-ready-to-ship
@@ -144,6 +178,8 @@ modules:
         - get-blockers
         - draft-pr-description
         - list-not-ready
+        - get-agent-brief
+        - get-related-context
 
   function:
     - key: getContextPack
@@ -158,6 +194,10 @@ modules:
       handler: actions/draftPrDescription.handler
     - key: listNotReady
       handler: actions/listNotReady.handler
+    - key: getAgentBrief
+      handler: actions/getAgentBrief.handler
+    - key: getRelatedContext
+      handler: actions/getRelatedContext.handler
 
 resources:
   - key: agent-resource
@@ -170,6 +210,14 @@ permissions:
     - "read:page:confluence"
     - "search:confluence"
     - "storage:app"
+    - "read:graph:issue:jira"
+    - "read:graph:issue-comment:jira"
+    - "read:graph:issue-status:jira"
+    - "read:graph:project:jira"
+    - "read:graph:user:atlassian"
+    - "read:graph:page:confluence"
+    - "read:graph:comment:confluence"
+    - "read:graph:space:confluence"
 
 app:
   id: ari:cloud:ecosystem::app/957b50cb-1708-4b96-b091-4d0657e3655f
