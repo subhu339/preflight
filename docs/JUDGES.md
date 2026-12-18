@@ -12,22 +12,42 @@ Preflight is a Jira/Confluence Forge app that scores ticket readiness and expose
    forge install -e development --upgrade
    ```
    The approval and `--upgrade` are required for this release because the manifest version changed. A fresh install can use `forge install -e development` without `--upgrade`.
+
 2. Seed demo data (Jira admin or API token for the target site):
    ```bash
-   JIRA_BASE_URL=https://yoursite.atlassian.net \
-   JIRA_EMAIL=you@example.com \
+   # Bash / zsh:
+   SITE=yoursite.atlassian.net \
+   ATLASSIAN_EMAIL=you@example.com \
    JIRA_API_TOKEN=xxxx \
+   node scripts/seed.js
+
+   # PowerShell:
+   $env:SITE="yoursite.atlassian.net"
+   $env:ATLASSIAN_EMAIL="you@example.com"
+   $env:JIRA_API_TOKEN="xxxx"
    node scripts/seed.js
    ```
    The seed creates PFD-1 (READY), PFD-2 (CAUTION), PFD-3 (NOT_READY), and PFD-4 (blocker), each with linked specs and decision comments.
-3. Open Jira and use Ask Rovo with the Preflight agent, or point Claude Code/Cursor at:
+
+3. Open Jira and use Ask Rovo with the Preflight agent (requires **Rovo enabled on the site**: Atlassian Administration → Products → Rovo), or point Claude Code/Cursor at:
    `https://mcp.atlassian.com/forge/<appId>`
    Enable the app's tools in Atlassian Administration → Apps → Sites → (your site) → Connected apps → Preflight → Tools.
+
 4. Try:
    - `Is PFD-3 ready to build?` → NOT_READY / 25
    - `Is PFD-1 ready to build?` → READY / 100
    - `Which tickets in PFD are not ready?` → `list-not-ready`
    - `Who is connected to PFD-2 and its spec?` → `get-related-context`
+
+**MCP Inspector (Streamable HTTP):**
+```bash
+npx @modelcontextprotocol/inspector https://mcp.atlassian.com/forge/<appId>
+```
+
+**Claude Code:**
+```bash
+claude mcp add preflight --transport http https://mcp.atlassian.com/forge/<appId>
+```
 
 ## Expected demo results
 
@@ -51,13 +71,13 @@ Requires 8 `read:graph:*` scopes (declared in manifest.yml). The org admin must 
 
 If the Preview data cannot be read, the tool returns `status: "unavailable"` with the error message, and falls back to Jira/Confluence basics. If it returns `status: "empty"`, it means the call succeeded but no related data was found.
 
-**Auth note**: Jira/Confluence REST calls prefer `asUser()` (user's permissions) and fall back to `asApp()` when `asUser()` returns 401 — this happens for rovo:mcp tools invoked from external MCP clients where the user lacks an app consent entry. Teamwork Graph (`requestTeamworkGraph`) runs ONLY as the current user (`asUser()`); no `asApp()` fallback exists. If the calling user has no TWG consent, TWG queries return `status: "unavailable"` while Jira/Confluence data still returns via `asApp()` fallback. For TWG data to appear, the end user must have granted consent (visible in Atlassian Administration → Apps → Sites → Connected apps → Preflight → Tools).
+**Auth note**: Jira/Confluence REST calls prefer `asUser()` (user's permissions) and fall back to `asApp()` in some invocation paths — such as external MCP clients where the user lacks an app consent entry. When the fallback occurs, Jira and Confluence reads use the app's permissions. Teamwork Graph (`requestTeamworkGraph`) runs ONLY as the current user (`asUser()`); no `asApp()` fallback exists. If the calling user has no TWG consent, TWG queries return `status: "unavailable"` while Jira/Confluence data may still return via `asApp()` fallback. For TWG data to appear, the end user must have granted consent (visible in Atlassian Administration → Apps → Sites → Connected apps → Preflight → Tools).
 
 ## Tests and lint
 
 ```bash
 npm test
-# 211 tests, 14 test files
+# 232 tests, 14 test files
 
 forge lint --approve MAJOR_VERSION_RULE
 ```
@@ -67,6 +87,6 @@ forge lint --approve MAJOR_VERSION_RULE
 ## Troubleshooting
 
 - **Tools not visible** — enable them in Atlassian Administration → Apps → Sites → Connected apps → Preflight → Tools, then reinstall/upgrade if the scopes changed.
-- **Seed 404 on `/rest/api/3/issue`** — check `JIRA_BASE_URL` has no trailing slash and the token is a classic API token (not OAuth).
+- **Seed 404 on `/rest/api/3/issue`** — check `SITE` has no trailing slash and the token is a classic API token (not OAuth).
 - **Deploy asks for an approval** — approve `MAJOR_VERSION_RULE` for the version change.
 - **get-related-context returns empty** — verify all 8 `read:graph:*` scopes are granted, wait ~1 minute after scope changes, and confirm the user has permission to view the data.

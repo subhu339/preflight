@@ -6,12 +6,19 @@ Preflight is a Jira Forge app that tells you — and any AI agent — whether a 
 
 ---
 
+## Quick links
+
+- **Install link**: `<insert Forge Marketplace / shareable install URL>`
+- **Demo video**: `<insert YouTube / Loom / GDrive link>`
+
+---
+
 ## What it does
 
 Before you open a pull request or start implementing a ticket, ask Preflight:
 
 ```
-Is PAY-101 ready to build?
+Is PFD-2 ready to build?
 ```
 
 It returns:
@@ -30,6 +37,7 @@ It returns:
 |-------|-----------|
 | **Best app with Atlassian MCP** | `rovo:mcp` module exposes 8 tools over MCP |
 | **Best Agents — Rovo/Assignable agents** | `rovo:agent` module wraps all tools with a conversational layer |
+| **Best apps with Teamwork Graph integration** | `get-related-context` uses curated TWG queries (comments, spec people, related-work hierarchy) |
 
 ---
 
@@ -75,31 +83,16 @@ MCP clients (Claude Code, Cursor, Inspector) ——▶ rovo:mcp tools (8 actions
 Rovo agent (rovo:agent)                    ——▶ same actions
                                                       │
                                                       ▼
-                   action handlers ——▶ buildPack() / related-context adapter ——▶ 11 rules / TWG
-                              │
-                ┌──────────────┴──────────────┐
-                ▼              ▼              ▼
-           jira.js       confluence.js    teamworkGraph.js
-        (adapter)        (adapter)          (adapter)
-                │              │              │
-                └──────────────┴──────────────┘
-                    Forge APIs
-                    (requestJira / requestConfluence / requestTeamworkGraph)
-
-MCP server (rovo:mcp)  ——▶  action handlers  ——▶  buildPack()
-Rovo agent (rovo:agent)——▶  same actions
-
-Storage: @forge/kvs (site-scoped KV)
-Settings: built-in defaults (staleDays, rule toggles, vague words);
-kvs overrides are honoured when present, defaults used otherwise
-
-Auth: Jira/Confluence REST calls prefer `asUser()` (user's permissions) and fall back to `asApp()`
-when `asUser()` returns 401 — this happens for rovo:mcp tools invoked from external MCP
-clients where the user lacks an app consent entry. Teamwork Graph (`requestTeamworkGraph`)
-runs ONLY as the current user (`asUser()`); no `asApp()` fallback exists. If the calling
-user has no TWG consent, TWG queries return `unavailable` while Jira/Confluence data still
-returns via `asApp()` fallback. This means Jira/Confluence reads use the app's permissions
-as a fallback; TWG reads strictly require the user's consent.
+                     action handlers ——▶ buildPack() / related-context adapter ——▶ 11 rules / TWG
+                                │
+                  ┌─────────────┴─────────────┐
+                  ▼            ▼             ▼
+             jira.js      confluence.js   teamworkGraph.js
+          (adapter)       (adapter)        (adapter)
+                  │            │             │
+                  └────────────┴─────────────┘
+                      Forge APIs
+         (requestJira / requestConfluence / requestTeamworkGraph)
 ```
 
 ---
@@ -108,7 +101,7 @@ as a fallback; TWG reads strictly require the user's consent.
 
 ```bash
 npm test
-# 211 tests, 14 test files
+# 232 tests, 14 test files
 ```
 Tests cover all 11 rules, ADF→text conversion, AC extraction, staleness, decisions, scoring, defaults, the agent brief. No live network calls.
 
@@ -122,7 +115,7 @@ Tests cover all 11 rules, ADF→text conversion, AC extraction, staleness, decis
 - Forge CLI: `npm install -g @forge/cli`
 - An Atlassian cloud developer site: [go.atlassian.com/cloud-dev](https://go.atlassian.com/cloud-dev)
 
-### Deploy
+### Run from source (optional)
 
 ```bash
 # 1. Login
@@ -138,15 +131,20 @@ forge deploy -e development --approve MAJOR_VERSION_RULE
 forge install -e development --upgrade
 
 # 5. (Optional) Seed demo data
-JIRA_BASE_URL=https://yoursite.atlassian.net \
-JIRA_EMAIL=you@example.com \
+# Bash / zsh:
+SITE=yoursite.atlassian.net \
+ATLASSIAN_EMAIL=you@example.com \
 JIRA_API_TOKEN=xxxx \
+node scripts/seed.js
+
+# PowerShell:
+$env:SITE="yoursite.atlassian.net"
+$env:ATLASSIAN_EMAIL="you@example.com"
+$env:JIRA_API_TOKEN="xxxx"
 node scripts/seed.js
 ```
 
-**Step 6 — Enable MCP for external clients (for Claude Code / Cursor)**
-
-See `docs/JUDGES.md` for permissions, seed data, expected results, and troubleshooting.
+**Step 6 — Connect external MCP clients (Claude Code, MCP Inspector, Cursor)**
 
 1. Go to **Atlassian Administration** (admin.atlassian.com)
 2. From the sidebar, expand **Apps**
@@ -154,8 +152,21 @@ See `docs/JUDGES.md` for permissions, seed data, expected results, and troublesh
 4. Select **Connected apps**
 5. Find the Preflight app in the list, select it to open its app details
 6. Under **Tools**, turn on the tools you want to expose to external clients
-7. Copy the MCP endpoint URL: `https://mcp.atlassian.com/forge/<appId>`
+7. Copy the MCP endpoint URL:
+   `https://mcp.atlassian.com/forge/<appId>`
    (the `<appId>` is the UUID from `app.id` in `manifest.yml` after `ari:cloud:ecosystem::app/`)
+
+**MCP Inspector (Streamable HTTP):**
+```bash
+npx @modelcontextprotocol/inspector https://mcp.atlassian.com/forge/<appId>
+```
+
+**Claude Code:**
+```bash
+claude mcp add preflight --transport http https://mcp.atlassian.com/forge/<appId>
+```
+
+The Rovo agent (`rovo:agent`) requires **Rovo to be enabled on the site** (Atlassian Administration → Products → Rovo).
 
 ---
 
@@ -185,7 +196,7 @@ preflight/
 │   └── agent/prompts/        # Rovo agent system prompt
 ├── scripts/
 │   └── seed.js               # Demo data seeder
-├── tests/                    # 14 test files, 211 tests
+├── tests/                    # 14 test files, 232 tests
 └── docs/
     ├── JUDGES.md             # Judge setup, permissions, demo data
     ├── devpost.md            # Devpost submission text
@@ -194,8 +205,17 @@ preflight/
 
 ---
 
+## Auth & privacy
+
+Jira/Confluence REST calls prefer `asUser()` (user's permissions) and fall back to `asApp()` in some invocation paths — such as external MCP clients where the user lacks an app consent entry. When the fallback occurs, Jira and Confluence reads use the app's permissions. Teamwork Graph (`requestTeamworkGraph`) runs ONLY as the current user (`asUser()`); no `asApp()` fallback exists. If the calling user has no TWG consent, TWG queries return `unavailable` while Jira/Confluence data may still return via `asApp()` fallback.
+
+Preflight does not use or send data to any AI or LLM service, and all analysis is deterministic.
+
+---
+
 ## Submitting categories
 
 - **Apps for Software Teams** (primary)
 - Bonus: Best app with Atlassian MCP
 - Bonus: Best Agents — Rovo/Assignable agents
+- Bonus: Best apps with Teamwork Graph integration
